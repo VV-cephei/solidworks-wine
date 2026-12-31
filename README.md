@@ -63,6 +63,12 @@ patches.
 
 ## What has worked
 
+**Clean Wine build, December 2026.** The patched Wine 9.22 release compiled
+and installed locally on Mint 21.3. It passed the isolated runtime tests
+and read the 141-feature installer plan. The separate [bitmap comparison](docs/VALIDATION.md#compare-bitmap-renderers)
+still reproduces rendering errors. The application results below come from
+the earlier installation.
+
 | Stage | Evidence on the original Mint host |
 | --- | --- |
 | Installation | Core MSI completed, 141 selected features and required files audited, Login Manager repaired. |

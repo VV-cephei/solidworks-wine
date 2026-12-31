@@ -156,6 +156,18 @@
       "patch_application_zero_fuzz": true,
       "fresh_full_runtime_and_application_install": false
     },
+    "clean_runtime": {
+      "date": "2026-12-31",
+      "host": "Linux Mint 21.3 x86_64",
+      "version": "wine-9.22",
+      "build_and_install": "passed both architectures with temporary i386 linker paths, see docs/VALIDATION.md",
+      "isolated_runtime_smoke": "passed",
+      "vendor_prerequisite_files": 4,
+      "core_features_planned": 141,
+      "empty_prefix_rejected": true,
+      "bitmap_diagnostic": "known errors in 24-bit output",
+      "vendor_installation_attempted": false
+    },
     "original_host": "Linux Mint 21.3, x86_64, Cinnamon X11, AMD RX 5600-series, Wine loader 9.22-95-g96a94318125 with local module replacements",
     "observed": [
       "MSI install success",

@@ -50,10 +50,22 @@ and a fresh licensed SOLIDWORKS installation answer different questions.
   i386. Removing the forced compiler flag let Wine set `-m32` on the compiler
   **and** its build tools. The clean rebuild produced a WIN32 proxy and a
   32-bit object. See [build recovery](TROUBLESHOOTING.md#wrong-platform-in-a-generated-proxy).
-- The isolated tests below passed against the original input-fix runtime.
-  The read-only vendor plan was exercised in a disposable prefix. No
-  commercial installer, activation, live CAD launch or modification of
-  the existing application prefix was part of this source review.
+- Both architectures compiled and installed into the new private runtime.
+  It reports `wine-9.22`. The installed MSI module is 32-bit Winelib and
+  the 64-bit RPC module is PE. The build completed with warnings, including
+  signedness and declaration placement in the input patch. Optional features
+  such as 32-bit OSMesa and Vulkan were absent on this host.
+- The isolated tests below passed against both the original input-fix
+  runtime and the clean build. The latter reported Windows 11. The three
+  [MSXML probes](ARCHITECTURE.md#inspect-the-xml-parser) loaded synthetic XML
+  from text, files and rewound streams for all three built-in classes.
+  A stream positioned at the end failed in each case.
+- The clean build read both installer plans in a disposable prefix. It found
+  all four prerequisite packages, the expected core release and Login
+  Manager, 141 features and no missing listed media. As a negative control,
+  `--verify` correctly rejected the empty prefix with zero of three required
+  files present. No commercial installer, activation, live CAD launch or
+  modification of the existing application prefix was part of this review.
 
 **Still needed** — a full vendor prerequisite and licensed installation
 from scratch with the published runtime, preferably on another machine.
@@ -119,6 +131,14 @@ Counts are **failures / cases**, grouped by pixel depth and row padding.
 Exit 0 means both sets passed, 1 means rendering errors were detected,
 and 2 indicates an incomplete comparison. Known failures are excluded
 from the ordinary smoke test.
+
+These results were identical on the original input-fix runtime and the
+clean rebuild using Mint's Mesa 23.2.1 under Xvfb.
+
+| Bitmap backend | 24-bit aligned | 24-bit padded | 32-bit |
+| --- | ---: | ---: | ---: |
+| Default (llvmpipe) | 4 / 6 | 16 / 18 | 0 / 24 |
+| softpipe | 0 / 6 | 12 / 18 | 0 / 24 |
 
 If no samples are produced, check `xvfb-run -a glxinfo -B` (the
 `mesa-utils` package) and the 64-bit Wine configure log for OSMesa.
