@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+umask 077
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=common.sh
@@ -32,10 +33,22 @@ while [[ $# -gt 0 ]]; do
 done
 
 prepare_wine_environment
-require_executable "$WINE_BIN" wine
+[[ -x "$WINE_BIN" ]] || die 'Build the private Wine runtime first or set WINE_BIN to its absolute path.'
+require_executable "$WINE64_BIN" wine64
 require_executable "$WINEBOOT_BIN" wineboot
 require_executable "$WINECFG_BIN" winecfg
 require_executable "$WINESERVER_BIN" wineserver
+
+if (( minimal == 0 )); then
+    require_executable "$WINETRICKS_BIN" winetricks
+    components=(corefonts vcrun2010 vcrun2022 msxml3 msxml6)
+    if (( install_dotnet == 1 )); then
+        components+=(dotnet48)
+    fi
+    PYTHONPATH="$PROJECT_ROOT/lib" python3 -c \
+        'import sys; from solidworks_wine.preflight import require_verbs; require_verbs(*sys.argv[1:])' \
+        "$WINETRICKS_BIN" "${components[@]}" fontsmooth=rgb
+fi
 
 mkdir -p "$PREFIX_DIR" "$LOG_DIR"
 exec 9>"$PREFIX_DIR/.solidworks-install.lock"
@@ -53,11 +66,6 @@ fi
 wait_for_wineserver
 
 if (( minimal == 0 )); then
-    require_executable "$WINETRICKS_BIN" winetricks
-    components=(corefonts vcrun2010 vcrun2022 msxml3 msxml6)
-    if (( install_dotnet == 1 )); then
-        components+=(dotnet48)
-    fi
     note "Installing prerequisites with Winetricks: ${components[*]}"
     timeout --kill-after=10s "${SOLIDWORKS_PREREQUISITE_TIMEOUT:-3600}" "$WINETRICKS_BIN" -q "${components[@]}"
     wait_for_wineserver

@@ -19,7 +19,7 @@ def render(root: Path, prefix: Path, wine: Path):
     launcher = root / 'bin/run-solidworks.sh'
     icon = root / 'assets/solidworks.png'
     command = ['/usr/bin/env', 'WINEPREFIX=' + str(prefix), 'WINE_BIN=' + str(wine),
-               str(launcher), '--no-splash']
+               str(launcher), '--no-splash', '--dismiss-welcome', '--reuse-existing', '--isolated-journal']
     return '\n'.join([
         '[Desktop Entry]', 'Type=Application', 'Version=1.0',
         'Name=SOLIDWORKS 2026 (Wine)',

@@ -3,6 +3,9 @@
 # Do not put the serial itself here. Use bin/set-serial.py instead.
 export SOLIDWORKS_INSTALLER="$HOME/Downloads/SolidWorksSetup.exe"
 export SOLIDWORKS_FULL_MEDIA_DIR="$HOME/Downloads/SOLIDWORKS Downloads/SOLIDWORKS 2026 SP03.2"
+# For older distributions, see the version and checksum in docs/INSTALL.md.
+# Source this file from the checkout when using the relative example below.
+# export WINETRICKS_BIN="$PWD/downloads/winetricks-20260125/src/winetricks"
 # Default WINEPREFIX, Wine runtime, serial file and logs are project-local.
 # Override only when intentionally working with a different dedicated prefix:
 # export WINEPREFIX="/absolute/path/to/a/dedicated/prefix"

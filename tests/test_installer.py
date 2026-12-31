@@ -111,7 +111,10 @@ class InstallerTests(unittest.TestCase):
                 self.assertEqual(int(actual), value)
 
     def test_download_request_preserves_vendor_session(self):
-        template = urllib.parse.urlsplit('http://im.solidworks.com/2026/GetDownloadURL.aspx?serial_number=opaque&filename=old.exe&domain=dl-ak.solidworks.com&subpath=old&explungulation=timestamp')
+        fields = dict(serial_number='opaque', filename='old.exe', domain='dl-ak.solidworks.com',
+                      subpath='old', explungulation='timestamp')
+        template = urllib.parse.urlsplit('http://im.solidworks.com/2026/GetDownloadURL.aspx')._replace(
+            query=urllib.parse.urlencode(fields))
         package = dict(name='Toolbox_iso.exe', domain='dl-ak.solidworks.com', server='secured/sw2026/release')
         url = urllib.parse.urlsplit(authorized_url(template, package))
         self.assertEqual(url.scheme, 'https')

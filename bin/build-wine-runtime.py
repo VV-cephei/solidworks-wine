@@ -111,12 +111,28 @@ def build_commands(source, work, runtime, jobs):
     return [
         (build64, [str(source / 'configure'), '--enable-win64', *options]),
         (build64, ['make', '-j' + str(jobs)]),
+        # On x86_64, Wine sets -m32 on CC, CXX and its own tools. Forcing
+        # CC='gcc -m32' here makes config.guess detect an i686 build machine.
+        # Then the 64-bit widl emits WIN64 proxies for the 32-bit compiler.
         (build32, [str(source / 'configure'), '--with-wine64=' + str(build64),
-                   '--without-mingw', 'CC=gcc -m32', *options]),
+                   '--without-mingw', *options]),
         (build32, ['make', '-j' + str(jobs)]),
         (build32, ['make', 'install']),
         (build64, ['make', 'install']),
     ]
+
+
+def check_32bit_target(makefile):
+    """Reject misconfigured or stale Win64 proxy output before compiling."""
+    with makefile.open() as stream:
+        for line in stream:
+            name, sep, value = line.partition('=')
+            if sep and name.strip() == 'TARGETFLAGS':
+                if '-m32' in value.split():
+                    return
+                break
+    raise ValueError('Wine 32-bit tools lack TARGETFLAGS=-m32. Use a new --work-dir '
+                     'and a native x86_64 compiler environment without forced -m32.')
 
 
 def run_build_step(command, cwd, output, timeout):
@@ -164,6 +180,9 @@ def main():
         parser.error('Unsafe runtime destination')
     if args.build and runtime.exists() and any(runtime.iterdir()):
         parser.error('Runtime already exists and is not empty; it will not be overwritten')
+    makefile32 = work / 'build32/Makefile'
+    if args.build and makefile32.exists():
+        check_32bit_target(makefile32)
     manifest = json.loads((ROOT / 'reproducibility.json').read_text())
     source = prepare(manifest, work, args.source_archive.resolve() if args.source_archive else None)
     commands = build_commands(source, work, runtime, args.jobs)
@@ -180,6 +199,8 @@ def main():
         print(f'Build step {index}/{len(commands)}; log: {log}', flush=True)
         with log.open('wb') as output:
             run_build_step(command, cwd, output, args.step_timeout)
+        if cwd == makefile32.parent and command[0] == str(source / 'configure'):
+            check_32bit_target(makefile32)
     subprocess.run([str(runtime / 'bin/wine'), '--version'], check=True, timeout=15)
     shutil.copy2(work / 'source-manifest.json', runtime / 'source-manifest.json')
     print('Private runtime built. Next build helpers, then initialize a NEW prefix.')

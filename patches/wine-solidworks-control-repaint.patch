@@ -1,0 +1,22 @@
+--- a/dlls/win32u/window.c
++++ b/dlls/win32u/window.c
+@@ -3882,6 +3882,19 @@
+ {
+     WINDOWPOS winpos;
+ 
++    /* Opt-in backport of Wine MR11543 (Denis Bonnenfant), bug 27403.
++     * Windows ignores a child HWND_TOPMOST move with flags == 0. Wine's
++     * normal layout path can erase PropertyManager header text repeatedly.
++     * Keep this scoped to application launches opting into the workaround. */
++    if (flags == 0 && after == HWND_TOPMOST &&
++        (get_window_long( hwnd, GWL_STYLE ) & WS_CHILD) &&
++        getenv( "SOLIDWORKS_WINE_PRESERVE_CONTROL_TEXT" ) &&
++        !strcmp( getenv( "SOLIDWORKS_WINE_PRESERVE_CONTROL_TEXT" ), "1" ))
++    {
++        NtUserRedrawWindow( hwnd, NULL, NULL, RDW_INVALIDATE | RDW_FRAME );
++        return TRUE;
++    }
++
+     TRACE( "hwnd %p, after %p, %d,%d (%dx%d), flags %08x\n", hwnd, after, x, y, cx, cy, flags );
+     if(TRACE_ON(win)) dump_winpos_flags(flags);
+ 

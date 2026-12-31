@@ -19,6 +19,7 @@ scripts=(
     "$PROJECT_ROOT/bin/run-solidworks.sh"
     "$PROJECT_ROOT/bin/winecfg.sh"
     "$PROJECT_ROOT/bin/diagnose.sh"
+    "$PROJECT_ROOT/tests/runtime-smoke.sh"
 )
 
 for script in "$PROJECT_ROOT/bin/common.sh" "${scripts[@]}"; do

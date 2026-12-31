@@ -25,32 +25,27 @@ resolve_command() {
     fi
 }
 
-companion_command() {
-    local base="$1"
-    local name="$2"
-    local candidate
-    candidate="$(dirname -- "$base")/$name"
-
-    if [[ -x "$candidate" ]]; then
-        printf '%s\n' "$candidate"
-    elif command -v "$name" >/dev/null 2>&1; then
-        command -v "$name"
-    else
-        printf '%s\n' "$candidate"
-    fi
-}
-
 LOCAL_WINE_BIN="$PROJECT_ROOT/wine-runtime/bin/wine"
-requested_wine="${WINE_BIN:-}"
-if [[ -z "$requested_wine" && -x "$LOCAL_WINE_BIN" ]]; then
-    requested_wine="$LOCAL_WINE_BIN"
+if [[ -f "$PROJECT_ROOT/wine-runtime-stability/control-repaint-validated.json" && \
+      -x "$PROJECT_ROOT/wine-runtime-stability/bin/wine" ]]; then
+    LOCAL_WINE_BIN="$PROJECT_ROOT/wine-runtime-stability/bin/wine"
 fi
-
-WINE_BIN="$(resolve_command "$requested_wine" wine)"
-WINE64_BIN="$(companion_command "$WINE_BIN" wine64)"
-WINEBOOT_BIN="$(companion_command "$WINE_BIN" wineboot)"
-WINESERVER_BIN="$(companion_command "$WINE_BIN" wineserver)"
-WINECFG_BIN="$(companion_command "$WINE_BIN" winecfg)"
+if [[ -f "$PROJECT_ROOT/wine-runtime-startup/startup-rpc-validated.json" && \
+      -x "$PROJECT_ROOT/wine-runtime-startup/bin/wine" ]]; then
+    LOCAL_WINE_BIN="$PROJECT_ROOT/wine-runtime-startup/bin/wine"
+fi
+if [[ -f "$PROJECT_ROOT/wine-runtime-input/shared-input-validated.json" && \
+      -x "$PROJECT_ROOT/wine-runtime-input/bin/wine" ]]; then
+    LOCAL_WINE_BIN="$PROJECT_ROOT/wine-runtime-input/bin/wine"
+fi
+# A missing private runtime must never switch an existing prefix to the
+# host Wine. Keep the server and utilities beside the selected loader too.
+WINE_BIN="${WINE_BIN:-$LOCAL_WINE_BIN}"
+wine_bin_dir="$(dirname -- "$WINE_BIN")"
+WINE64_BIN="$wine_bin_dir/wine64"
+WINEBOOT_BIN="$wine_bin_dir/wineboot"
+WINESERVER_BIN="$wine_bin_dir/wineserver"
+WINECFG_BIN="$wine_bin_dir/winecfg"
 WINETRICKS_BIN="$(resolve_command "${WINETRICKS_BIN:-}" winetricks)"
 
 note() {
@@ -79,6 +74,9 @@ prepare_wine_environment() {
     export WINE64="$WINE64_BIN"
     export WINESERVER="$WINESERVER_BIN"
     export WINEDEBUG="${WINEDEBUG:--all}"
+    # Recover exact shared-input objects from a still-running Wine 9.22 server
+    # with the old segment-relative locator bug. Other runtimes ignore this.
+    export SOLIDWORKS_WINE_RECOVER_SHARED_INPUT="${SOLIDWORKS_WINE_RECOVER_SHARED_INPUT-1}"
 
     # The Installation Manager uses native MSXML with an asynchronous URLMon
     # stream, then expects the XML callback to have completed before load()
@@ -98,8 +96,10 @@ prepare_wine_environment() {
     # Force Chromium's software compositor and SwiftShader renderer. Disable
     # MojoIpcz as well: under Wine it can spin the wineserver after the manager
     # replaces the welcome page with the serial-number page. These flags affect
-    # only WebView2 processes launched here.
-    export WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="${WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:---disable-gpu --disable-gpu-compositing --disable-direct-composition --use-gl=angle --use-angle=swiftshader --disable-gpu-sandbox --no-sandbox --disable-features=MojoIpcz,RendererCodeIntegrity --edge-webview-disable-mojo-ipcz --remote-debugging-port=9222}"
+    # only WebView2 processes launched here. Only the two web installer
+    # entrypoints need DevTools. Do not request a debugging port in CAD.
+    local webview_flags='--disable-gpu --disable-gpu-compositing --disable-direct-composition --use-gl=angle --use-angle=swiftshader --disable-gpu-sandbox --no-sandbox --disable-features=MojoIpcz,RendererCodeIntegrity --edge-webview-disable-mojo-ipcz'
+    export WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="${WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS-$webview_flags}"
 
     # Keep Wine from creating host-wide file associations and menu entries for
     # applications in this dedicated prefix. Also prevent unattended installer
@@ -126,6 +126,14 @@ prepare_wine_environment() {
     done
     if (( removed_override == 1 )); then
         warn 'Ignoring Nix-injected graphics paths so Wine uses the host graphics stack.'
+    fi
+}
+
+prepare_web_installer_environment() {
+    local overridden="${WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS+x}"
+    prepare_wine_environment
+    if [[ -z "$overridden" ]]; then
+        WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS+=" --remote-debugging-port=$1"
     fi
 }
 

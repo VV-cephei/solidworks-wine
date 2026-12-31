@@ -12,6 +12,11 @@ Usage: install-solidworks-direct.sh [--plan|--verify] [--timeout SECONDS] [--idl
 Install the complete core SOLIDWORKS Design product using serial.txt, with
 bounded supervision and a visible MSI progress window. The serial is sent
 through stdin to the MSI API helper; generated raw logs are private.
+
+  --plan    Check the release, media and features without installing. A missing
+            payload or mismatched product results in a nonzero exit.
+  --verify  Audit the installed core product, features and files without repair.
+  No mode   Install the core application, verify it, then repair Login Manager.
 EOF
 }
 

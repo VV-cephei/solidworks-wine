@@ -41,7 +41,7 @@ def main():
         if target.read_text() != content:
             if not args.replace:
                 parser.error('A different shortcut exists; preserved. Use --replace to back it up and replace it.')
-            backups = ROOT / 'logs/desktop-backups'
+            backups = Path(os.environ.get('SOLIDWORKS_LOG_DIR', ROOT / 'logs')) / 'desktop-backups'
             backups.mkdir(parents=True, exist_ok=True)
             folder = Path(tempfile.mkdtemp(prefix='shortcut-', dir=backups))
             shutil.copy2(target, folder / target.name)

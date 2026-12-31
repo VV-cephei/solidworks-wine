@@ -5,13 +5,13 @@ source "$SCRIPT_DIR/common.sh"
 if [[ "${1:-}" == '--help' ]]; then
     printf '%s\n' 'Usage: download-media.sh' \
         'Run Installation Manager in download-prefix, separate from the application.' \
-        'Initialize that prefix with setup-prefix.sh --minimal and winetricks dotnet48 vcrun2022 msxml3 msxml6.' \
+        'See docs/TROUBLESHOOTING.md for download prefix setup and the WebView2 security warning.' \
         'Control its page with SOLIDWORKS_CDP_URL=http://127.0.0.1:9223 bin/installer-bridge.py.'
     exit 0
 fi
 application_prefix="$PREFIX_DIR"
 PREFIX_DIR="$PROJECT_ROOT/download-prefix"
-prepare_wine_environment
+prepare_web_installer_environment 9223
 require_prefix
 exec 9>"$PREFIX_DIR/.solidworks-install.lock"
 flock -n 9 || die 'Another controller is using the download prefix.'
@@ -38,12 +38,15 @@ if [[ -z "$browser_dir" ]]; then
 fi
 [[ -f "$browser_dir/msedgewebview2.exe" ]] || die 'Set SOLIDWORKS_WEBVIEW2_DIR to the existing WebView2 runtime folder.'
 export WEBVIEW2_BROWSER_EXECUTABLE_FOLDER="Z:${browser_dir//\//\\}"
-export WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="${WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS//--remote-debugging-port=9222/--remote-debugging-port=9223}"
 umask 077
 mkdir -p "$LOG_DIR"
-log_file="$LOG_DIR/downloader-$(date +%Y%m%d-%H%M%S).log"
+log_file="$(mktemp "$LOG_DIR/downloader-$(date +%Y%m%d-%H%M%S)-XXXXXX.private.log")"
 note "Downloader log: $log_file"
 note 'Downloader automation endpoint: http://127.0.0.1:9223'
-trap 'timeout 15 "$WINESERVER_BIN" -k || true' EXIT
+# The launcher can return while a child still owns the download. Never stop
+# the entire prefix just because the initial process exited.
+status=0
 timeout --signal=TERM --kill-after=10s "${SOLIDWORKS_DOWNLOAD_TIMEOUT:-1200}" \
-    nice -n 10 "$WINE_BIN" "$MEDIA_DIR/sldim/sldIM.exe" 2>&1 | tee "$log_file"
+    nice -n 10 "$WINE_BIN" "$MEDIA_DIR/sldim/sldIM.exe" >"$log_file" 2>&1 || status=$?
+wait_for_wineserver
+exit "$status"

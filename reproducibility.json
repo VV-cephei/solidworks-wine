@@ -22,17 +22,63 @@
       "patches/wine-urlmon-msxml-stream.patch",
       "patches/wine-wininet-response-seek.patch",
       "patches/wine-msi-solidworks-actions.patch",
-      "patches/wine-comctl32-header-layout.patch"
+      "patches/wine-comctl32-header-layout.patch",
+      "patches/wine-solidworks-control-repaint.patch",
+      "patches/wine-solidworks-dead-rpc.patch",
+      "patches/wine-shared-input-offset.patch"
     ]
   },
   "host_dependencies": {
     "python_minimum": "3.10",
-    "tools": ["bash", "git", "rg", "python3", "7z", "unzip", "patch", "make", "gcc", "g++", "flex", "bison", "pkg-config", "winetricks", "i686-w64-mingw32-gcc", "x86_64-w64-mingw32-gcc"],
+    "tools": [
+      "bash",
+      "git",
+      "rg",
+      "python3",
+      "7z",
+      "unzip",
+      "patch",
+      "make",
+      "gcc",
+      "g++",
+      "flex",
+      "bison",
+      "pkg-config",
+      "winetricks",
+      "i686-w64-mingw32-gcc",
+      "x86_64-w64-mingw32-gcc",
+      "cabextract",
+      "flock",
+      "taskset",
+      "timeout",
+      "nice",
+      "sha256sum"
+    ],
     "desktop_tools": ["xdg-user-dir", "gio", "desktop-file-validate"],
-    "optional_python": {"websocket-client": "1.8.0"}
+    "optional_python": {"websocket-client": "1.8.0"},
+    "optional_test_tools": ["shellcheck", "xvfb-run", "Xvfb", "xauth", "glxinfo"],
+    "winetricks_alternative": {
+      "release": "20260125",
+      "url": "https://github.com/Winetricks/winetricks/releases/tag/20260125",
+      "commit": "b76e1ee79ac57d7aceb384f74518fc423265810c",
+      "script_sha256": "431f82fc74000e6c864409f1d8fb495d696c03928808e3e8acffc45179312a7b",
+      "validation": "Source and required verbs checked. Package downloads and installation not tested with this version."
+    }
   },
-  "prefix_prerequisites": ["corefonts", "vcrun2010", "vcrun2022", "dotnet48", "msxml3", "msxml6"],
-  "vendor_prerequisites": ["VBA 7.1 x64 and English resources", "VSTA 2022", "CEF for SOLIDWORKS", "Login Manager (repaired after core install)"],
+  "prefix_prerequisites": [
+    "corefonts",
+    "vcrun2010",
+    "vcrun2022",
+    "msxml3",
+    "msxml6",
+    "dotnet48"
+  ],
+  "vendor_prerequisites": [
+    "VBA 7.1 x64 and English resources",
+    "VSTA 2022",
+    "CEF for SOLIDWORKS",
+    "Login Manager (repaired after core install)"
+  ],
   "external_inputs": [
     "User-owned complete SOLIDWORKS 2026 SP03.2 media including Toolbox and Login Manager",
     "User's own valid serial, entered privately",
@@ -48,27 +94,95 @@
   },
   "workflow": [
     {"id": "read", "command": "Read README.md and docs/INSTALL.md", "mutates_prefix": false},
-    {"id": "host", "command": "./bin/check-host.sh", "mutates_prefix": false},
+    {"id": "media", "command": "./bin/check-host.sh --media", "mutates_prefix": false},
+    {"id": "preflight", "command": "./bin/check-host.sh --preflight", "mutates_prefix": false},
+    {"id": "helpers", "command": "./bin/build-helpers.sh", "mutates_prefix": false},
     {"id": "runtime_prepare", "command": "python3 bin/build-wine-runtime.py --prepare-only", "mutates_prefix": false},
     {"id": "runtime_build", "command": "python3 bin/build-wine-runtime.py --build --jobs 4", "mutates_prefix": false},
-    {"id": "helpers", "command": "./bin/build-helpers.sh", "mutates_prefix": false},
+    {"id": "host", "command": "./bin/check-host.sh", "mutates_prefix": false},
+    {
+      "id": "runtime_smoke",
+      "command": "./tests/runtime-smoke.sh",
+      "optional": true,
+      "mutates_prefix": false,
+      "creates_isolated_test_prefix": true
+    },
+    {
+      "id": "bitmap_diagnostic",
+      "command": "./tests/runtime-smoke.sh --bitmaps",
+      "optional": true,
+      "mutates_prefix": false,
+      "creates_isolated_test_prefix": true,
+      "known_rendering_errors": true
+    },
     {"id": "prefix", "command": "./bin/setup-prefix.sh", "mutates_prefix": true},
-    {"id": "serial", "command": "python3 bin/set-serial.py", "mutates_prefix": false},
     {"id": "vendor_plan", "command": "./bin/install-vendor-prerequisites.sh --plan", "mutates_prefix": false},
-    {"id": "vendor_install", "command": "./bin/install-vendor-prerequisites.sh --install", "mutates_prefix": true},
-    {"id": "plan", "command": "./bin/install-solidworks-direct.sh --plan", "mutates_prefix": false},
+    {"id": "plan", "command": "./bin/install-solidworks-direct.sh --plan", "mutates_prefix": false, "uses_wine": true},
+    {
+      "id": "vendor_install",
+      "command": "./bin/install-vendor-prerequisites.sh --install",
+      "mutates_prefix": true,
+      "human_action": "Review and accept applicable vendor terms before running any installation."
+    },
+    {
+      "id": "serial",
+      "command": "python3 bin/set-serial.py",
+      "mutates_prefix": false,
+      "human_action": "Enter your own licensed serial privately in a terminal."
+    },
     {"id": "install", "command": "./bin/install-solidworks-direct.sh", "mutates_prefix": true},
-    {"id": "verify", "command": "./bin/install-solidworks-direct.sh --verify", "mutates_prefix": false},
+    {"id": "verify", "command": "./bin/install-solidworks-direct.sh --verify", "mutates_prefix": false, "uses_wine": true},
     {"id": "fonts", "command": "./bin/configure-fonts.sh", "mutates_prefix": true},
     {"id": "desktop", "command": "./bin/install-desktop-shortcut.sh", "mutates_prefix": false},
-    {"id": "activate", "command": "./bin/run-solidworks.sh --no-splash", "human_action": "Complete official license activation"},
-    {"id": "smoke", "human_action": "Create and close a new part, restart, and confirm settings persist"}
+    {
+      "id": "activate",
+      "command": "./bin/run-solidworks.sh --no-splash --dismiss-welcome --reuse-existing --isolated-journal",
+      "human_action": "Review vendor terms and complete official license activation yourself",
+      "mutates_prefix": true
+    },
+    {
+      "id": "smoke",
+      "human_action": "Test a new part, save/reopen, 25 mm offset plane, required exports and restart. See docs/VALIDATION.md."
+    }
   ],
   "validation": {
-    "source_packaging": {"date": "2026-09-04", "unit_tests_passed": 33, "shellcheck": "0.8.0", "native_helpers_compiled": 6, "separate_source_export_tested": true, "patch_application_zero_fuzz": true, "fresh_full_runtime_and_application_install": false},
-    "original_host": "Linux Mint 21.3, x86_64, Cinnamon X11, AMD RX 5600-series, Wine 9.22",
-    "observed": ["MSI install success", "141 selected feature audit", "Login Manager registration", "new part workspace", "normal exit", "Selawik fallback", "no-splash launch"],
-    "not_proven": ["clean full runtime rebuild and SOLIDWORKS reinstall on another host", "other distributions", "Wayland-only session", "ARM", "other SOLIDWORKS versions", "all add-ins", "production CAD workloads"],
-    "activation": "User-specific; never inferred from product registration or copied to another machine"
+    "source_packaging": {
+      "date": "2026-12-31",
+      "unit_tests_passed": 69,
+      "python_versions": ["3.10.12", "3.11.13", "3.12.11", "3.13.7"],
+      "shellcheck": "0.8.0",
+      "native_helpers_compiled": 14,
+      "separate_source_export_tested": true,
+      "patch_application_zero_fuzz": true,
+      "fresh_full_runtime_and_application_install": false
+    },
+    "original_host": "Linux Mint 21.3, x86_64, Cinnamon X11, AMD RX 5600-series, Wine loader 9.22-95-g96a94318125 with local module replacements",
+    "observed": [
+      "MSI install success",
+      "141 selected feature audit",
+      "Login Manager registration",
+      "new part workspace",
+      "normal exit",
+      "Selawik fallback",
+      "no-splash launch",
+      "welcome-screen workaround",
+      "mouse-driven extrusion and native reopen",
+      "25 mm offset reference plane",
+      "STEP export",
+      "assembly creation and save",
+      "linked drawing view and PDF export"
+    ],
+    "not_proven": [
+      "fresh end-to-end SOLIDWORKS installation with the published Wine recipe",
+      "other distributions",
+      "Wayland-only session",
+      "ARM",
+      "other SOLIDWORKS versions",
+      "all add-ins",
+      "production CAD workloads"
+    ],
+    "activation": "User-specific; never inferred from product registration or copied to another machine",
+    "known_issues": ["intermittent exits and flicker", "padded 24-bit bitmap rows", "Direct3D and add-in behavior with WPF fallback"],
+    "evidence": ["docs/VALIDATION.md", "docs/PROGRESS.md", "docs/STABILITY.md", "docs/DESKTOP_STARTUP.md"]
   }
 }

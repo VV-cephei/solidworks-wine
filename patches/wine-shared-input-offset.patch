@@ -1,0 +1,73 @@
+--- a/dlls/win32u/winstation.c
++++ b/dlls/win32u/winstation.c
+@@ -179,6 +179,48 @@
+     return status;
+ }
+ 
++/* Wine 9.22's server omitted the segment base from shared object locators
++ * after growing __wine_session. Recover only an exact live object ID at
++ * one of that server's deterministic segment bases. This lets a new client
++ * coexist with an already-running old server; no shared memory is written. */
++static const shared_object_t *recover_legacy_session_object( struct obj_locator locator )
++{
++    static struct session_block *whole;
++    const shared_object_t *found = NULL;
++    SIZE_T base, next, offset;
++    unsigned int attempt;
++
++    if (!getenv( "SOLIDWORKS_WINE_RECOVER_SHARED_INPUT" ) ||
++        strcmp( getenv( "SOLIDWORKS_WINE_RECOVER_SHARED_INPUT" ), "1" )) return NULL;
++
++    pthread_mutex_lock( &session_lock );
++    for (attempt = 0; attempt < 2 && !found; ++attempt)
++    {
++        if (!whole || attempt)
++        {
++            if (map_shared_session_block( 0, sizeof(*found), &whole )) break;
++        }
++        if (whole->offset || whole->size > 64 * 1024 * 1024) break;
++        base = (max( sizeof(shared_object_t) * 512, 0x10000 ) + 0xfff) & ~(SIZE_T)0xfff;
++        for (; base < whole->size; base = next)
++        {
++            next = (max( base * 3 / 2, base + 0x10000 ) + 0xfff) & ~(SIZE_T)0xfff;
++            if (next <= base) break;
++            if (locator.offset > next - base || sizeof(*found) > next - base - locator.offset) continue;
++            offset = base + locator.offset;
++            if (offset > whole->size || sizeof(*found) > whole->size - offset) continue;
++            const shared_object_t *object = (const shared_object_t *)(whole->data + offset);
++            /* Check the ID before taking its seqlock: unrelated payload bytes
++             * are not a lock and may have their low bit permanently set. */
++            if (ReadNoFence64( &object->id ) != locator.id) continue;
++            if (shared_object_get_id( object ) == locator.id) { found = object; break; }
++        }
++    }
++    pthread_mutex_unlock( &session_lock );
++    if (found) TRACE( "recovered legacy shared session object %s\n", wine_dbgstr_longlong(locator.id) );
++    return found;
++}
++
+ static const shared_object_t *find_shared_session_object( struct obj_locator locator )
+ {
+     const shared_object_t *object;
+@@ -188,7 +230,9 @@
+     if (locator.id && !(status = find_shared_session_block( locator.offset, sizeof(*object), &block )))
+     {
+         object = (const shared_object_t *)(block->data + locator.offset - block->offset);
+-        if (locator.id == shared_object_get_id( object )) return object;
++        if (ReadNoFence64( &object->id ) == locator.id &&
++            locator.id == shared_object_get_id( object )) return object;
++        if ((object = recover_legacy_session_object( locator ))) return object;
+         WARN( "Session object id doesn't match expected id %s\n", wine_dbgstr_longlong(locator.id) );
+     }
+ 
+--- a/server/mapping.c
++++ b/server/mapping.c
+@@ -1381,7 +1381,7 @@
+ 
+         if (!(block = find_free_session_block( size ))) return NULL;
+         object = (struct session_object *)(block->data + block->used_size);
+-        object->offset = (char *)&object->obj - block->data;
++        object->offset = block->offset + (char *)&object->obj - block->data;
+         block->used_size += size;
+     }
+ 

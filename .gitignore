@@ -4,8 +4,10 @@
 /logs/
 /wine-overrides/
 /wine-runtime/
+/wine-runtime-*/
 /build/
 /prefix-*/
+/prefix_*/
 /full-media
 /serial.txt
 /download-prefix/
@@ -55,3 +57,15 @@ __pycache__/
 *.SLDLFP
 *.swp
 *.SWP
+
+# Neutral exports, drawings and bitmap comparisons from CAD tests
+*.[sS][tT][eE][pP]
+*.[sS][tT][pP]
+*.[iI][gG][eE][sS]
+*.[iI][gG][sS]
+*.[sS][tT][lL]
+*.[dD][xX][fF]
+*.[dD][wW][gG]
+*.[xX]_[tTbB]
+*.[pP][dD][fF]
+*.[bB][mM][pP]

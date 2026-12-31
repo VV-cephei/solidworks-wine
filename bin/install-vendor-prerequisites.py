@@ -5,20 +5,15 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'lib'))
 from solidworks_wine.msi import MSI, helper_output, validate_product
+from solidworks_wine.media import VENDOR_PACKAGES, nonempty_file
 from solidworks_wine.supervisor import ensure_idle, lock_prefix, supervise
-
-PACKAGES = (
-    ('VBA 7.1', 'PreReqs/VBA/vba71.msi'),
-    ('VBA English resources', 'PreReqs/VBA/vba71_1033.msi'),
-    ('VSTA 2022', 'PreReqs/VSTA17/vsta_setup.exe'),
-    ('CEF for SOLIDWORKS', 'swcef/CEF for SOLIDWORKS Applications.msi'),
-)
 
 
 def main():
@@ -28,8 +23,8 @@ def main():
     mode.add_argument('--install', action='store_true')
     args = parser.parse_args()
     media = Path(os.environ['SOLIDWORKS_FULL_MEDIA_DIR']).resolve()
-    plan = [{'name': name, 'path': str(media / path), 'present': (media / path).is_file()}
-            for name, path in PACKAGES]
+    plan = [{'name': name, 'path': str(media / path), 'present': nonempty_file(media / path)}
+            for name, path in VENDOR_PACKAGES]
     if args.plan:
         print(json.dumps(plan, indent=2))
         return 0 if all(item['present'] for item in plan) else 1
@@ -45,7 +40,8 @@ def main():
     logs.mkdir(parents=True, exist_ok=True)
     with lock_prefix(prefix):
         ensure_idle(prefix)
-        validate_product(MSI(ROOT, media).plan()['product'],
+        msi = MSI(ROOT, media)
+        validate_product(msi.plan()['product'],
                          json.loads((ROOT / 'reproducibility.json').read_text())['target'])
         directory = Path(tempfile.mkdtemp(prefix='vendor-prerequisites-', dir=logs))
         results = []
@@ -56,9 +52,7 @@ def main():
             package = Path(item['path'])
             product = None
             if package.suffix == '.msi':
-                query = helper_output([wine, str(helper), 'query', str(package),
-                    "SELECT `Property`, `Value` FROM `Property` WHERE `Property` = 'ProductCode'"], check=True)
-                product = dict(line.split('\t', 1) for line in query.stdout.splitlines() if '\t' in line)['ProductCode']
+                product = msi.product_code(package)
                 command = [wine, str(helper), 'install-prerequisite', str(package),
                            str(run / 'msi.private.log'), 'REBOOT=ReallySuppress']
             else:
@@ -85,5 +79,5 @@ def main():
 if __name__ == '__main__':
     try:
         raise SystemExit(main())
-    except (OSError, ValueError, RuntimeError) as error:
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         raise SystemExit(str(error))

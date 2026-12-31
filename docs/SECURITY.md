@@ -7,8 +7,10 @@ Read this before inspecting logs, staging files, or publishing this repository.
 Only the maintained scripts, helper source, tests, documentation, Wine source
 patches, manifest, and unmodified OFL-licensed Selawik fonts belong in Git.
 `python3 bin/audit-repository.py --staged` checks the exact staged blobs, not
-just the working files. Run it before every commit and push. It is a guardrail,
-not a guarantee: review the staged file names and diff as well.
+just the working files. It checks the source allowlist, signatures, local
+serial fragments, common credentials, signed URLs and font checksums.
+Run it before every commit and push. Review staged filenames and the diff
+locally too. It cannot identify every private detail or check prior history.
 
 Never add the Wine prefix/runtime, installer media, `serial.txt`, local config,
 registry exports, activation data, raw or redacted logs, session URLs, generated
@@ -28,7 +30,12 @@ Vendor actions can write serials to raw MSI logs. Controllers create private
 run directories and generate serial-redacted copies, but redaction does not
 remove every possible email address, hardware identifier, account/session URL,
 or personal path. Even a file called `msi.log` is not automatically safe to
-share. `bin/diagnose.sh` reports paths and host details; review those too.
+share. `bin/diagnose.sh` reports paths and host details. Review those too.
+The optional bridge can display page text and capture screenshots. A
+capture can expose personal or licensing details. Keep it in private storage.
+The X11 observer records numeric events without capturing the screen, but
+its summary contains local paths and process IDs. The journal folders also
+contain a backup of a user preference. Keep these records out of issues.
 
 To inspect a known vendor log locally with serial redaction:
 
@@ -45,8 +52,10 @@ a GitHub source repository is not an activation or installed-system backup.
 
 Wine applications can access host files through their drive mappings. Only run
 trusted, legally obtained vendor media. Use an ordinary user, never root. The
-WebView2 workaround disables browser sandbox/GPU restrictions and enables a
-debugging port (9222, or 9223 for the downloader). Do not expose these ports,
+WebView2 workaround disables browser sandbox/GPU restrictions. Only the web
+installer and optional downloader request a debugging port by default (9222
+and 9223 respectively). Normal CAD and direct MSI launches do not request
+one. Explicit WebView2 argument overrides still apply. Do not expose these ports,
 forward them over the network, or load unrelated/untrusted content. The tested
 WebView2 119 runtime is old; it is recorded as evidence, not a security
 recommendation. Newer runtimes require independent compatibility testing.

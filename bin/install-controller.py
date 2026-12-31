@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'lib'))
 from solidworks_wine.credentials import read_serial, read_log, redact, redact_run
 from solidworks_wine.msi import MSI, validate_product
-from solidworks_wine.media import missing_toolbox_files, spatial_payload_issues
+from solidworks_wine.media import LOGIN_PACKAGE, missing_media_files, missing_toolbox_files, spatial_payload_issues
 from solidworks_wine.supervisor import ensure_idle, lock_prefix, supervise
 from solidworks_wine.verification import verify
 
@@ -41,13 +41,26 @@ def main():
     prefix = Path(os.environ['WINEPREFIX']).resolve()
     media = Path(os.environ.get('SOLIDWORKS_FULL_MEDIA_DIR', ROOT / 'full-media'))
     msi = MSI(ROOT, media)
-    lock = lock_prefix(prefix)
+    with lock_prefix(prefix):
+        return run_msi(args, msi, prefix, media, serial_path)
+
+
+def run_msi(args, msi, prefix, media, serial_path):
     if args.command == 'install':
         ensure_idle(prefix)
     plan = msi.plan()
-    if args.command == 'install':
-        validate_product(plan['product'], json.loads((ROOT / 'reproducibility.json').read_text())['target'])
-    plan['missing_media'] = missing_toolbox_files(media)
+    target_release = json.loads((ROOT / 'reproducibility.json').read_text())['target']
+    validate_product(plan['product'], target_release)
+    if args.command == 'verify':
+        report = verify(msi, prefix, plan)
+        print(json.dumps(report, indent=2))
+        return 0 if report['verified'] else 1
+    missing = missing_media_files(media, include_vendor=False)
+    plan['missing_media'] = [str(media / name) for name in missing]
+    if 'sldim/sldim.xml' not in missing:
+        plan['missing_media'].extend(missing_toolbox_files(media))
+    if LOGIN_PACKAGE not in missing:
+        msi.check_login_manager(media / LOGIN_PACKAGE, target_release)
     plan['compatibility'] = {
         'dll_overrides': os.environ.get('WINEDLLOVERRIDES', ''),
         'registration_workaround': os.environ.get('SOLIDWORKS_MSI_IGNORE_REGISTRATION_DEBUGGER_INACTIVE', ''),
@@ -55,13 +68,11 @@ def main():
     }
     if args.command == 'plan':
         print(json.dumps(plan, indent=2))
-        return 0
-    if args.command == 'verify':
-        report = verify(msi, prefix, plan)
-        print(json.dumps(report, indent=2))
-        return 0 if report['verified'] else 1
+        return 1 if plan['missing_media'] else 0
     if plan['missing_media']:
-        raise ValueError(f"Missing {len(plan['missing_media'])} Toolbox archives. Complete the media download first; use --plan to list them.")
+        raise ValueError(f"Missing or empty media files: {len(plan['missing_media'])}. Complete the download first. Use --plan to list them.")
+    # Refuse a missing or malformed input before changing any installed payloads.
+    serial = read_serial(serial_path)
     # Preparation is inside the prefix lock, so a second controller cannot
     # overwrite resources while the first controller is installing them.
     subprocess.run(['bash', str(ROOT / 'bin/prepare-payloads.sh')], check=True, timeout=240)
@@ -72,7 +83,6 @@ def main():
         raise ValueError(f'Spatial IOP payload has {len(issues)} missing/wrong-sized files; re-extract {archive} into {target}.')
     os.environ['SOLIDWORKS_MSI_SPATIAL_IOP_PREEXTRACTED'] = '1'
     plan['compatibility']['spatial_preextracted'] = '1'
-    serial = read_serial(serial_path)
     logs = Path(os.environ.get('SOLIDWORKS_LOG_DIR', ROOT / 'logs'))
     directory = logs / ('install-' + datetime.now().strftime('%Y%m%d-%H%M%S'))
     directory.mkdir(parents=True, mode=0o700)

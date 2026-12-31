@@ -1,80 +1,87 @@
-# SOLIDWORKS 2026 on Linux: Reproducible Wine Compatibility Toolkit
+# SOLIDWORKS 2026 on Linux with Wine
 
-An independent, experimental compatibility toolkit for **SOLIDWORKS 2026
-SP03.2 and Wine 9.22**. It preserves the fixes, installation helpers, font
-fallback, and no-splash desktop launcher developed on Linux Mint 21.3.
+[![Source checks](https://github.com/VV-cephei/solidworks-wine/actions/workflows/source-checks.yml/badge.svg)](https://github.com/VV-cephei/solidworks-wine/actions/workflows/source-checks.yml)
 
-The project code is free to use and modify under MIT; Wine patches are LGPL
-2.1-or-later and bundled Selawik fonts are OFL 1.1. No paid tool, AI account,
-or cloud service is required. **SOLIDWORKS is not included or made free by this
-project.** Bring your own lawful installer media and valid license, including
-an eligible student license, and complete official activation yourself.
-See [licensing](LICENSE.md) and [security](docs/SECURITY.md).
+Build a private copy of Wine, install SOLIDWORKS Design from your own media,
+and use a desktop launcher that keeps the same Wine prefix between sessions.
+This repository contains the eight Wine patches, installer and verification
+tools, desktop fixes, and tests used to investigate the Linux setup.
 
-## Start here
+**Target** — English **SOLIDWORKS 2026 SP03.2**, Wine **9.22**, x86-64 Linux
+with 32-bit libraries and X11. The working desktop was Linux Mint 21.3,
+Cinnamon/X11, with an AMD RX 5600-series GPU.
 
-- New machine: [step-by-step installation](docs/INSTALL.md).
-- Already working: use the launcher below; do not reinstall to save source.
-- AI agents: [AGENTS.md](AGENTS.md), [architecture](docs/ARCHITECTURE.md), and
-  [reproducibility.json](reproducibility.json).
-- Publish your copy: [GitHub setup and backup guide](docs/GITHUB.md).
-- Contribute: [CONTRIBUTING.md](CONTRIBUTING.md).
-- Problems: [troubleshooting](docs/TROUBLESHOOTING.md) and
-  [validation limits](docs/VALIDATION.md).
+**You need complete vendor media including Toolbox, a valid license and official
+activation.** Eligible student licenses are welcome. No SOLIDWORKS software,
+keys, installed prefixes or activation data are distributed. This is an
+independent experiment outside the vendor's [supported configurations](https://www.solidworks.com/support/system-requirements).
+Keep a supported Windows installation available for work you depend on.
 
-## What has actually worked?
+## Get started
 
-On the original Mint/Cinnamon X11 host: a successful core MSI installation,
-an audit of 141 selected features and required files, Login Manager repair,
-startup, a new empty Part document, and normal exit. Selawik removes the
-missing-Segoe-UI warning without editing templates. The desktop launcher skips
-the startup splash that triggered the desktop's unresponsive-window prompt.
+| What you want to do | Where to start |
+| --- | --- |
+| Install on a new machine | [Installation guide](docs/INSTALL.md) · [What has been tested](docs/VALIDATION.md) |
+| Launch, update or roll back a working setup | [Everyday use and upgrades](docs/USAGE.md) |
+| Fix startup, input, rendering, media or install errors | [Troubleshooting by symptom](docs/TROUBLESHOOTING.md) |
+| Check a Wine build without vendor media | [Synthetic runtime tests](docs/VALIDATION.md#test-wine-without-solidworks) |
+| Report a result or help develop a fix | [Contributing](CONTRIBUTING.md) · [Compatibility report](https://github.com/VV-cephei/solidworks-wine/issues/new?template=compatibility.md) |
 
-This is **not yet a verified clean-install recipe across Linux distributions**.
-The new source-build recipe is checksum-pinned and all five patches apply
-cleanly, but a full clean Wine build followed by a fresh SOLIDWORKS installation
-using this exact recipe still needs independent validation. Other releases,
-Wayland-only sessions, ARM, add-ins, and real CAD workloads are unproven.
-The vendor's [supported system requirements](https://www.solidworks.com/support/system-requirements)
-do not include this Linux/Wine configuration. Keep a supported Windows setup
-available for work you depend on.
+### New checkout
 
-## Everyday use after installation
-
-From the cloned project directory:
+With Git, Bash and Python 3.10+ installed, start as a normal desktop user.
 
 ```bash
-./bin/run-solidworks.sh --no-splash
-
-# Once, after configuring the runtime and prefix:
-./bin/install-desktop-shortcut.sh
+git clone https://github.com/VV-cephei/solidworks-wine.git
+cd solidworks-wine
+./bin/check-host.sh --preflight
 ```
 
-The generated desktop entry pins your clone's actual runtime and prefix paths.
-It applies compatibility settings without storing a serial in the shortcut.
-Keep that prefix between launches so legitimate application settings and
-activation state can persist. If you move the clone, rebuild Wine for its new
-location as needed and regenerate the shortcut. Do not copy activation state
-to another person or machine.
+This checks tools and compiles tiny 32-bit and 64-bit link tests. It does
+not start Wine, download packages or ask for a serial. Missing dependencies
+are expected on a new machine. Follow the [installation guide](docs/INSTALL.md)
+for the package list, a Winetricks version with `vcrun2022`, and the build.
+After setting `SOLIDWORKS_FULL_MEDIA_DIR`, run `./bin/check-host.sh --media`
+to catch missing inputs before a long compile.
 
-No-splash uses the observed `/m` behavior **without a macro filename**. It is
-undocumented as a splash switch and only applies to an otherwise empty launch.
-Files and explicit macro arguments retain normal startup semantics.
-Initialization still takes time; it is not a general speed fix.
+### Already installed
 
-## Source-only checks
-
-These do not install or activate SOLIDWORKS:
+Keep the working runtime and prefix. Source your local configuration if you
+use custom paths. After [building the helpers](docs/USAGE.md#updating-an-existing-installation),
+this is the same empty launch the generated desktop shortcut uses.
 
 ```bash
-./tests/static-check.sh
-python3 -m unittest discover -s tests -p 'test_*.py' -v
-./bin/build-helpers.sh              # Host GCC and both MinGW compilers required
-python3 bin/build-wine-runtime.py --prepare-only   # Downloads pinned Wine source
-python3 bin/audit-repository.py --staged           # Requires populated Git index
+./bin/run-solidworks.sh --no-splash --dismiss-welcome --reuse-existing --isolated-journal
 ```
 
-CI runs source tests and native-helper compilation, never the commercial
-installer or activation. [Historical notes](docs/PROGRESS.md) retain the
-investigation sequence; dated failures/pending actions there are historical,
-not current instructions. Their private evidence paths are absent from Git.
+The launcher reuses an existing instance, avoids a startup exit associated
+with the welcome screen, and gives a new session its own recoverable journal
+folder. The splash workaround uses undocumented `/m` behavior on an **empty**
+command line. [Files, macros and launcher options](docs/USAGE.md) have
+separate instructions. Updating the source alone does not install new Wine
+patches.
+
+## What has worked
+
+| Stage | Evidence on the original Mint host |
+| --- | --- |
+| Installation | Core MSI completed, 141 selected features and required files audited, Login Manager repaired. |
+| Interactive use | Workspace, new part, mouse-driven sketch and extrusion, save/reopen, a 25 mm offset plane, normal exit. |
+| CAD and export | A modeled bracket survived native reopen. Separate tests covered STEP export, assembly save, a linked drawing view and PDF output. |
+| Remaining issues | Intermittent exits and flicker, padded 24-bit bitmap rows, untested add-ins and workloads. No fresh end-to-end installation on another machine has been established. |
+
+The original installation evolved through local module replacements.
+[Validation](docs/VALIDATION.md) distinguishes those CAD results from a clean
+Wine build, synthetic tests, and user-confirmed activation. Read the
+[stability investigation](docs/STABILITY.md) and
+[startup measurements](docs/DESKTOP_STARTUP.md) for reproductions and limits.
+
+## Project reference
+
+- [Architecture and patch map](docs/ARCHITECTURE.md), [version manifest](reproducibility.json)
+  and [historical investigation](docs/PROGRESS.md)
+- [Security and private logs](docs/SECURITY.md), [safe Git workflow](docs/GITHUB.md)
+  and [agent instructions](AGENTS.md)
+- [Licenses](LICENSE.md) cover original code and documentation (MIT), Wine
+  patches (LGPL-2.1-or-later) and bundled Selawik fonts (OFL-1.1).
+  No paid development tool, AI service or cloud account is required.

@@ -7,16 +7,23 @@ source "$SCRIPT_DIR/common.sh"
 
 usage() {
     cat <<'EOF'
-Usage: check-host.sh
+Usage: check-host.sh [--preflight | --media]
 
-Run non-destructive checks for the dedicated SOLIDWORKS Wine environment.
-Override paths with WINE_BIN, WINEPREFIX, or SOLIDWORKS_INSTALLER.
+  --preflight  Before building, check tools and link tiny 32/64-bit programs.
+  --media      Check the complete-media layout and catalogued Toolbox files.
+  No options   Check the configured Wine runtime, graphics and prefix.
+
+Neither early check starts Wine or requires a serial. See docs/INSTALL.md.
 EOF
 }
 
 if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
     usage
     exit 0
+fi
+if [[ ${1:-} == --preflight || ${1:-} == --media ]]; then
+    export WINETRICKS_BIN SOLIDWORKS_FULL_MEDIA_DIR="$FULL_MEDIA_DIR"
+    exec env PYTHONPATH="$PROJECT_ROOT/lib" python3 -m solidworks_wine.preflight "$@"
 fi
 [[ $# -eq 0 ]] || die 'This command takes no arguments. Use --help for usage.'
 
@@ -55,15 +62,21 @@ fi
 
 if [[ -x "$WINE_BIN" ]]; then
     if wine_version="$(timeout 15 "$WINE_BIN" --version 2>&1)"; then
-        pass "Wine available: $wine_version ($WINE_BIN)"
+        if [[ "$wine_version" == wine-9.22 || "$wine_version" == wine-9.22\ * ]]; then
+            pass "Wine available: $wine_version ($WINE_BIN)"
+        elif [[ "$wine_version" == wine-9.22-* ]]; then
+            advisory "Wine reports a development build ($wine_version). The source recipe targets the 9.22 release."
+        else
+            fail "Expected patched Wine 9.22, found $wine_version. Check WINE_BIN."
+        fi
     else
         fail "Wine did not run successfully: ${wine_version:-no output}"
     fi
 else
-    fail "Wine executable not found: $WINE_BIN"
+    fail "Private Wine executable not found: $WINE_BIN. Build wine-runtime/ or set WINE_BIN."
 fi
 
-for dependency in "$WINEBOOT_BIN" "$WINESERVER_BIN" "$WINECFG_BIN" "$WINETRICKS_BIN"; do
+for dependency in "$WINE64_BIN" "$WINEBOOT_BIN" "$WINESERVER_BIN" "$WINECFG_BIN" "$WINETRICKS_BIN"; do
     if [[ -x "$dependency" ]]; then
         pass "Found $dependency"
     else

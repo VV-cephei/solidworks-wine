@@ -2,7 +2,11 @@
 
 This is a historical notebook. Use [INSTALL.md](INSTALL.md) for the current
 reproduction procedure and [VALIDATION.md](VALIDATION.md) for evidence limits.
-Private log/screenshot paths below are intentionally not distributed.
+Private logs, screenshots and CAD artifacts are intentionally excluded.
+The [stability and graphics record](STABILITY.md) and
+[desktop timing study](DESKTOP_STARTUP.md) continue the investigation in
+October. See [troubleshooting](TROUBLESHOOTING.md#optional-forge-bridge-recovery)
+for the November bridge recovery result.
 
 ## 2026-09-04 — Community source packaging
 
@@ -14,13 +18,10 @@ source-only CI, and staged-content publication checks. Thirty-three regression
 tests and an independent source-only export passed. The new full clean runtime
 build and vendor installation sequence still need end-to-end validation.
 No installed prefix, activation state, commercial media, or proprietary icon
-belongs in Git. GitHub creation/push instructions are in [GITHUB.md](GITHUB.md).
+belongs in Git. See [GITHUB.md](GITHUB.md) for contribution and backup instructions.
 
-The older note below about two Spatial endpoint checks refers to the shell/native
-guard. The current Python install controller additionally checks every archive
-member's presence and size before enabling the extraction skip. Dated activation
-and test-count statements below describe those historical runs, not current
-entitlement or a new cross-distro validation claim.
+The dates and test counts here describe individual runs. For current
+build evidence and limits see [validation](VALIDATION.md).
 
 Final outcome on September 4: the core application and Login Manager are
 installed, the independent installation audit passes, and SOLIDWORKS opened a
@@ -45,7 +46,7 @@ The splash was absent throughout 0–40 seconds of observation; the normal full
 inspection then showed the welcome page with New Part/Assembly/Drawing controls,
 no splash and no macro-error dialog. This was not batch or safe mode, and no
 license, add-in, rendering, or desktop-wide hang-detection settings were changed.
-The test application is left open for the user.
+The test application was left open at the end of that observation.
 
 `/m` is ordinarily the startup macro option; using it without a filename to
 avoid the splash is tested behavior in this version, not a documented general
@@ -204,9 +205,9 @@ the current extracted payload passed with zero missing or wrong-sized files.
 ### Black-window evidence and authorized missing-media recovery
 
 The isolated manager passed client detection and reached its full-download
-summary at 17:57:14. The black native window hid a functioning WebView2 page;
-a CDP framebuffer capture at `/tmp/solidworks-installer-current.png` showed the
-correct summary. Existing software-rendering flags do not fix presentation on
+summary at 17:57:14. The black native window hid a functioning WebView2 page.
+A private CDP framebuffer capture showed the correct summary.
+Existing software-rendering flags did not fix presentation on
 this host. The bridge provides inspection/control despite that display failure.
 Connection interruptions are now reported as bridge errors rather than raw
 WebSocket tracebacks; observation polling closes its sockets.
@@ -341,8 +342,8 @@ The earlier four-minute smoke-test limit expired during first-use template and
 font prompts, not during an installer operation. The final run used a ten-minute
 bound and completed the new-part check. Missing Segoe UI was handled with the
 application's temporary font substitution; original font choices were not
-permanently replaced. Permanent activation is still pending; the vendor's
-offered 30-day grace period was used. These checks do not establish complete
+permanently replaced. This test used the vendor's offered 30-day grace period.
+It could not establish permanent activation. These checks do not establish complete
 add-in compatibility, advanced graphics support, or production CAD reliability.
 
 The direct-install launcher now follows a successful core install with the
@@ -371,11 +372,71 @@ actual implementation; their full effects have not been independently proven.
 | WinINet | Preserves prefetched HTTP bytes on stream rewinds | `patches/wine-wininet-response-seek.patch` |
 | MSI | Handles exact registration-action crashes and replaces dead action servers; skips Spatial IOP shell extraction only when pre-extracted files exist | `patches/wine-msi-solidworks-actions.patch` |
 
-The MSI workaround accepts certain registration crashes. An installer success
-under that workaround requires runtime verification; it is not proof that all
-registration completed. The Spatial IOP check currently checks two endpoints,
-not every archived file. Scheduler language resources are staged from the
-supplied cabinet before their registration action.
+The MSI workaround accepts certain registration crashes. Check the affected
+features at runtime to verify registration. The original Spatial IOP guard
+checked two endpoints. The current direct installer additionally checks
+every archive member's presence and size before enabling the extraction skip.
+Scheduler language resources are staged from the supplied cabinet before
+their registration action.
+
+### Launcher lifetime and visible-workflow diagnostics (2026-09-06 UTC)
+
+An older launcher and its tee child were still alive
+51 minutes after that run's SLDWORKS process exited. The tee input was an inherited
+pipe. The launcher now execs Wine with stdout/stderr directed to a unique mode-0600
+log. A regression fixture exits with status 37 while a child retains stdout for
+three seconds. The launcher returned status 37 within two seconds. Vendor console
+output stays in the private log. The launcher prints the log location. Existing
+orphaned launchers were left alone.
+
+`window-tool.exe capture HWND PID NEW_BMP_PATH` adds bounded GDI application-frame
+capture with explicit ownership/visibility/minimized/monitor checks and exclusive
+file creation. It sends no input and does not use blocking PrintWindow. The sibling
+Forge server converts the private bitmap to a PNG and returns the image through MCP.
+Initial live captures succeeded, but exposed an off-screen main window and oversized
+task-pane layout; no completed practice-model screenshot guide is claimed yet.
+
+All 34 Python tests, static checks and native-helper builds pass. These checks
+establish launcher and capture behavior, not a fix for every CAD crash or a fresh
+installation. No installed Wine runtime, prefix, registry or license state changed.
+The 34 tests and static checks also pass from a separate source-only export in /tmp.
+An updated MCP live run subsequently created the reference mounting profile, then
+lost COM connectivity as SLDWORKS exited and a Product Activation window appeared.
+No unhandled-exception signature was found in the redacted launch-log inspection;
+the exit's cause is unproven. The activation window was left for the user.
+
+### Oversized app task pane diagnosed (2026-09-06 UTC)
+
+The new `window-tool.exe layout PID` emits bounded window geometry/classes/styles
+without captions or input contents. It identified an oversized non-MDI
+`AfxWnd140u` app pane covering `swMdiClient`, with the actual document behind it.
+The resource-only `menu-probe.exe MODULE NEEDLE` uses LOAD_LIBRARY_AS_DATAFILE;
+it does not execute vendor module code. Installed 34.3.2 English menu resources
+identified command 38197, Enable App level Task Pane. Sending that command to
+the owned main frame exposed the model viewport immediately.
+
+`window-tool.exe prepare-workspace HWND PID` now checks that exact oversized
+layout before sending the command once, then verifies disappearance. It refuses
+ambiguous multiple panes, foreign owners, minimized or non-root windows and uses
+a bounded SendMessageTimeout. The sibling Forge tool additionally gates revision
+34.3.2 and requires an active model. Repeated live clear-workspace calls correctly
+return changed=false. IsTaskPaneVisible stays true for the ordinary narrow pane,
+so that property is deliberately not used as the toggle guard.
+
+The rounded mounting plate became visible. Its native volume was
+8222.654824574365 mm³ and it saved with zero errors or warnings.
+This is a targeted app-layout workaround, not a proven Wine user32 root-cause fix.
+Earlier unexplained application exits remain unresolved. No installed runtime,
+prefix, registry or licensing state was modified.
+
+The full practice bracket then passed 87 MCP calls without a tool error.
+One solid body measures 24032.340313189378 mm³, including after native save/reopen;
+all three reopened sketches report fully defined and closed contours. Native/STEP
+files and the illustrated solution remain private. A rear-isometric capture exposes
+the same bracket details as the reference. This is meaningful CAD-workload evidence
+for the existing installation, not a fresh-install or blanket crash-free claim.
+All 34 tests, static checks and native helper builds passed again in a
+separate source-only export.
 
 ### References
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+umask 077
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=common.sh
@@ -35,7 +36,7 @@ while [[ $# -gt 0 ]]; do
     shift
 done
 
-prepare_wine_environment
+prepare_web_installer_environment 9222
 require_prefix
 require_executable "$WINE_BIN" wine
 command -v 7z >/dev/null 2>&1 || die '7z is required (Linux Mint package: p7zip-full).'
@@ -71,10 +72,14 @@ if (( extract_only == 1 )); then
     exit 0
 fi
 
+exec 9>"$PREFIX_DIR/.solidworks-install.lock"
+flock -n 9 || die 'Another controller is using this prefix.'
+PYTHONPATH="$PROJECT_ROOT/lib" python3 -c \
+    'import os; from pathlib import Path; from solidworks_wine.supervisor import ensure_idle; ensure_idle(Path(os.environ["WINEPREFIX"]))'
 prepare_spatial_iop_payload
 
 mkdir -p "$LOG_DIR"
-log_file="$LOG_DIR/installer-$(date +%Y%m%d-%H%M%S).log"
+log_file="$(mktemp "$LOG_DIR/installer-$(date +%Y%m%d-%H%M%S)-XXXXXX.private.log")"
 note 'Launching SOLIDWORKS Installation Manager.'
 note 'Enter your licensed serial number in the installer UI when prompted.'
 note "Console output will be saved to $log_file"
@@ -87,8 +92,8 @@ fi
 
 pushd "$MEDIA_DIR" >/dev/null
 set +e
-WINEDEBUG="$wine_debug" "$WINE_BIN" "$setup_exe" 2>&1 | tee "$log_file"
-installer_status=${PIPESTATUS[0]}
+WINEDEBUG="$wine_debug" "$WINE_BIN" "$setup_exe" >"$log_file" 2>&1
+installer_status=$?
 set -e
 popd >/dev/null
 wait_for_wineserver

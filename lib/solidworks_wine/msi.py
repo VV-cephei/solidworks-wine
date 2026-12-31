@@ -41,6 +41,20 @@ class MSI:
     def command(self, *args):
         return [self.wine, str(self.helper), *map(str, args)]
 
+    def product_code(self, package):
+        result = helper_output(self.command('query', package,
+                               "SELECT `Property`, `Value` FROM `Property` WHERE `Property` = 'ProductCode'"),
+                               check=True)
+        codes = [line.split('\t', 1)[1] for line in result.stdout.splitlines()
+                 if line.startswith('ProductCode\t')]
+        if len(codes) != 1 or not codes[0]:
+            raise ValueError('Cannot identify MSI product code')
+        return codes[0].upper()
+
+    def check_login_manager(self, package, target):
+        if self.product_code(package) != target['login_manager_product_code'].upper():
+            raise ValueError('Unexpected Login Manager product code. Check the 2026 SP03.2 media.')
+
     def query(self, sql):
         result = helper_output(self.command("query", self.package, sql), timeout=40, check=True)
         return [line.split("\t") for line in result.stdout.splitlines() if "\t" in line]

@@ -6,6 +6,7 @@ if [[ "${1:-}" == '--help' ]]; then
     printf 'Usage: repair-login-manager.sh\nRepair the bundled SOLIDWORKS Login Manager prerequisite.\n'
     exit 0
 fi
+[[ $# -eq 0 ]] || die 'Unexpected argument. Use --help.'
 prepare_wine_environment
 require_prefix
 export WINEDLLOVERRIDES="$WINEDLLOVERRIDES;msxml3,msxml6=b"

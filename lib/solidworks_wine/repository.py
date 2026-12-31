@@ -12,6 +12,9 @@ SERIAL = re.compile(r'(?<![A-Za-z0-9])(?:[0-9][ -]?){16}(?:[A-Z0-9][ -]?){8}(?![
 TOKENS = re.compile(r'\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[A-Z0-9]{16}|sk-[A-Za-z0-9_-]{32,})\b')
 PRIVATE_KEY = re.compile(r'-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----')
 AUTH_URL = re.compile(r'https?://[^\s/]+:[^\s/]+@', re.I)
+SESSION_URL = re.compile(
+    r"""https?://[^\s<>"']+[?&](?:serial_number|sn|explungulation|access_token|token|sig|x-amz-signature)=[^\s<>"'&]+""",
+    re.I)
 
 
 def allowed_path(name):
@@ -53,6 +56,8 @@ def audit_blob(name, mode, data, known_serial='', font_hashes=None):
             issues.append('possible serial-shaped credential')
         if TOKENS.search(text) or PRIVATE_KEY.search(text) or AUTH_URL.search(text):
             issues.append('possible authentication credential')
+        if SESSION_URL.search(text):
+            issues.append('possible authenticated or signed URL')
     if known_serial:
         compact = re.sub(r'[\s-]', '', known_serial).upper()
         if len(compact) == 24:

@@ -1,0 +1,71 @@
+--- a/dlls/rpcrt4/rpc_transport.c
++++ b/dlls/rpcrt4/rpc_transport.c
+@@ -111,6 +111,56 @@
+     return RPC_S_OK;
+ }
+ 
++/* A crashed SOLIDWORKS STA can leave its listening pipe alive in surviving
++ * Wine workers. Preserve the normal RPC error but skip its busy-pipe wait only
++ * when the exact Wine OXID thread is demonstrably terminated. */
++static BOOL dead_solidworks_ole_endpoint( const char *name )
++{
++    static const char prefix[] = "\\\\.\\pipe\\lrpc\\\\pipe\\OLE_";
++    char enabled[2], image[32768], *base;
++    ULONGLONG oxid = 0;
++    DWORD pid, tid, owner, size = sizeof(image);
++    HANDLE thread, process;
++    BOOL dead = FALSE;
++    unsigned int i;
++
++    if (GetEnvironmentVariableA( "SOLIDWORKS_WINE_FAST_DEAD_RPC", enabled, sizeof(enabled) ) != 1 ||
++        enabled[0] != '1' || strncmp( name, prefix, sizeof(prefix) - 1 )) return FALSE;
++    name += sizeof(prefix) - 1;
++    if (strlen(name) != 16) return FALSE;
++    for (i = 0; i < 16; i++)
++    {
++        unsigned int digit;
++        if (name[i] >= '0' && name[i] <= '9') digit = name[i] - '0';
++        else if (name[i] >= 'a' && name[i] <= 'f') digit = name[i] - 'a' + 10;
++        else if (name[i] >= 'A' && name[i] <= 'F') digit = name[i] - 'A' + 10;
++        else return FALSE;
++        oxid = (oxid << 4) | digit;
++    }
++    pid = oxid >> 32;
++    tid = oxid;
++    /* Wine uses 0xcafe for an MTA, not an actual owner thread. */
++    if (!pid || !tid || tid == 0xcafe) return FALSE;
++    thread = OpenThread( SYNCHRONIZE | THREAD_QUERY_LIMITED_INFORMATION, FALSE, tid );
++    if (!thread) return FALSE;
++    owner = GetProcessIdOfThread( thread );
++    if (owner == pid && WaitForSingleObject( thread, 0 ) == WAIT_OBJECT_0)
++    {
++        process = OpenProcess( PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid );
++        if (process)
++        {
++            if (QueryFullProcessImageNameA( process, 0, image, &size ))
++            {
++                base = strrchr( image, '\\' );
++                dead = !lstrcmpiA( base ? base + 1 : image, "SLDWORKS.exe" );
++            }
++            CloseHandle( process );
++        }
++    }
++    CloseHandle( thread );
++    return dead;
++}
++
+ static RPC_STATUS rpcrt4_conn_open_pipe(RpcConnection *Connection, LPCSTR pname, BOOL wait)
+ {
+   RpcConnection_np *npc = (RpcConnection_np *) Connection;
+@@ -150,6 +200,11 @@
+     if (pipe != INVALID_HANDLE_VALUE) break;
+     err = GetLastError();
+     if (err == ERROR_PIPE_BUSY) {
++      if (dead_solidworks_ole_endpoint( pname ))
++      {
++        TRACE("skipping busy pipe owned by a terminated SOLIDWORKS STA\n");
++        return RPC_S_SERVER_TOO_BUSY;
++      }
+       if (WaitNamedPipeA(pname, NMPWAIT_USE_DEFAULT_WAIT)) {
+         TRACE("retrying busy server\n");
+         continue;

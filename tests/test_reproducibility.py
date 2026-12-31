@@ -41,10 +41,16 @@ class ReproducibilityTests(unittest.TestCase):
         paths = list(ROOT.glob('*.md')) + list((ROOT / 'docs').glob('*.md'))
         for document in paths:
             for target in re.findall(r'\]\(([^\s)]+)\)', document.read_text()):
-                if '://' in target or target.startswith('#'):
+                if '://' in target:
                     continue
-                path = target.split('#', 1)[0]
-                self.assertTrue((document.parent / path).exists(), f'{document.name}: {path}')
+                path, _, fragment = target.partition('#')
+                dest = (document.parent / path) if path else document
+                self.assertTrue(dest.exists(), f'{document.name}: {path}')
+                if fragment and dest.suffix == '.md':
+                    headings = re.findall(r'^#+ +(.+)$', dest.read_text(), re.MULTILINE)
+                    anchors = [re.sub(r'[^\w -]', '', heading.lower()).replace(' ', '-')
+                               for heading in headings]
+                    self.assertIn(fragment, anchors, f'{document.name}: {target}')
 
     def test_vendor_plan_needs_neither_wine_nor_serial(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -60,18 +66,34 @@ class ReproducibilityTests(unittest.TestCase):
         manifest = json.loads((ROOT / 'reproducibility.json').read_text())
         self.assertEqual(manifest['wine']['version'], '9.22')
         self.assertEqual(len(manifest['wine']['source_sha256']), 64)
+        self.assertCountEqual(manifest['wine']['patches'],
+                              [str(p.relative_to(ROOT)) for p in (ROOT / 'patches').glob('*.patch')])
+        architecture = (ROOT / 'docs/ARCHITECTURE.md').read_text()
         for filename in manifest['wine']['patches']:
             self.assertTrue((ROOT / filename).is_file())
+            self.assertIn('(../' + filename + ')', architecture)
 
     def test_build_recipe_keeps_graphics_and_classic_32bit_msi(self):
         commands = script('build-wine-runtime').build_commands(Path('/source'), Path('/work'), Path('/runtime'), 4)
         self.assertIn('--enable-win64', commands[0][1])
         self.assertIn('--with-wine64=/work/build64', commands[2][1])
         self.assertIn('--without-mingw', commands[2][1])
+        self.assertFalse(any(arg.startswith('CC=') and '-m32' in arg for arg in commands[2][1]))
         for index in (0, 2):
             self.assertIn('--with-opengl', commands[index][1])
             self.assertIn('--with-x', commands[index][1])
             self.assertIn('--with-gnutls', commands[index][1])
+
+    def test_32bit_wine_tools_require_their_own_target_flag(self):
+        builder = script('build-wine-runtime')
+        with tempfile.TemporaryDirectory() as folder:
+            makefile = Path(folder) / 'Makefile'
+            for flags in ('', '-m64', '-m32anything'):
+                makefile.write_text('CC = gcc -m32\nTARGETFLAGS = ' + flags + '\n')
+                with self.assertRaisesRegex(ValueError, 'TARGETFLAGS'):
+                    builder.check_32bit_target(makefile)
+            makefile.write_text('CC = gcc -m32\nTARGETFLAGS =  -m32\n')
+            builder.check_32bit_target(makefile)
 
     def test_archive_rejects_traversal_absolute_and_escaping_links(self):
         builder = script('build-wine-runtime')
@@ -108,7 +130,11 @@ class ReproducibilityTests(unittest.TestCase):
             child = int((root / 'output').read_text().strip())
             status = Path(f'/proc/{child}/stat')
             for _ in range(20):
-                if not status.exists() or status.read_text().split()[2] == 'Z':
+                try:
+                    stopped = status.read_text().split()[2] == 'Z'
+                except (FileNotFoundError, ProcessLookupError):
+                    stopped = True
+                if stopped:
                     break
                 time.sleep(0.05)
             else:
@@ -162,6 +188,14 @@ class ReproducibilityTests(unittest.TestCase):
         self.assertTrue(audit_blob('assets/fonts/selawk.ttf', '100644', data))
         self.assertEqual(audit_blob('assets/fonts/selawk.ttf', '100644', data,
                                    font_hashes={'selawk.ttf': hashlib.sha256(data).hexdigest()}), [])
+
+    def test_audit_rejects_session_urls_without_echoing_query_values(self):
+        for key in ('serial_number', 'sn', 'explungulation', 'access_token', 'X-Amz-Signature'):
+            value = 'https://example.org/file?name=example&' + key + '=private-value'
+            issues = audit_blob('docs/note.md', '100644', value.encode())
+            self.assertIn('possible authenticated or signed URL', issues)
+            self.assertNotIn('private-value', str(issues))
+        self.assertEqual(audit_blob('README.md', '100644', b'https://example.org/?template=bug.md'), [])
 
     def test_auditor_reads_staged_blob_not_cleaned_working_copy(self):
         auditor = script('audit-repository')
@@ -219,7 +253,9 @@ class ReproducibilityTests(unittest.TestCase):
                 if output.exists():
                     break
                 time.sleep(0.02)
-            self.assertEqual(json.loads(output.read_text()), [str(prefix), str(wine), ['--no-splash']])
+            self.assertEqual(json.loads(output.read_text()),
+                             [str(prefix), str(wine),
+                              ['--no-splash', '--dismiss-welcome', '--reuse-existing', '--isolated-journal']])
 
 
 if __name__ == '__main__':

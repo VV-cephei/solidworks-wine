@@ -1,117 +1,101 @@
-# Publish and maintain the community repository
+# GitHub workflow and source backups
 
-Git saves source history locally; GitHub hosts a remote copy. Neither should
-contain the installed Wine prefix, commercial media, serial, or activation
-state. Keep private, recoverable backups of your own installation separately.
+The public upstream is [VV-cephei/solidworks-wine](https://github.com/VV-cephei/solidworks-wine).
+Use [installation](INSTALL.md) for a new setup or
+[everyday use and upgrades](USAGE.md) for a machine that already runs the
+application. You can clone the public repository without signing in.
 
-## First publication from the prepared project
+## What Git saves
 
-1. Sign in to GitHub and open [New repository](https://github.com/new).
-2. Choose your account, the name `solidworks-wine`, and **Public** for community
-   access. The README title is **“SOLIDWORKS 2026 on Linux: Reproducible Wine
-   Compatibility Toolkit.”** Suggested description: “Experimental SOLIDWORKS
-   2026 SP03.2 / Wine 9.22 toolkit: source patches, safe installers, and Linux
-   reproduction docs.”
-3. Leave **Add README**, **Add .gitignore**, and **Choose a license** unselected:
-   these are already in this project. Click **Create repository**.
-4. Connect and push the prepared local repository as shown below. Replace
-   `YOUR_GITHUB_USER` with your actual account name.
+Git tracks the maintainable toolkit, patches, tests, documentation, license
+notices and unmodified Selawik fonts. A clone **cannot restore an installed
+application or its licensing state**. Back up your own state and models
+separately using private, recoverable storage. Read [security](SECURITY.md)
+before staging or inspecting logs.
 
-This follows GitHub's [existing-project creation guidance](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-new-repository).
-No paid GitHub feature is required by this project.
+The [Actions workflow](https://github.com/VV-cephei/solidworks-wine/actions/workflows/source-checks.yml)
+audits the Git index, checks source and compiles helpers on Ubuntu runners.
+One job downloads the pinned public Wine source and checks the patch set.
+No commercial media, activation, license secrets or compiled artifacts are
+needed for CI. See [validation](VALIDATION.md) for application-level evidence.
 
-```bash
-# In the local solidworks-wine project directory:
-git status
-git log -1 --oneline
-python3 bin/audit-repository.py --staged
-git remote -v
+## Contribute from a fresh source checkout
 
-# Add origin only if there is not one already:
-git remote add origin git@github.com:YOUR_GITHUB_USER/solidworks-wine.git
-git push -u origin main
-```
+1. [Fork the repository](https://github.com/VV-cephei/solidworks-wine/fork)
+   and clone your fork into a separate directory. Review the changes on a
+   branch. If you have direct write access, you can branch in the upstream
+   checkout. Use an account and commit identity you control. Consider GitHub's
+   [email privacy options](https://docs.github.com/en/account-and-profile/how-tos/email-preferences/setting-your-commit-email-address).
+2. Follow [the contribution checklist](../CONTRIBUTING.md). For a documentation
+   change, a typical sequence is
 
-The preparation workflow creates a local `main` commit. If you are using a ZIP
-download rather than that prepared Git repository, use the source-import
-procedure below first. Do not run `git init` inside a directory already managed
-by another repository. Do not force-push or overwrite an existing remote.
-If `origin` already exists, check its URL and use it only if it is the intended
-destination. If the remote has commits already, fetch and inspect them before
-deciding how to combine histories.
+   ```bash
+   git switch -c clarify-installation
+   # Edit the guide, then run the relevant checks.
+   ./tests/static-check.sh
+   python3 -m unittest discover -s tests -p 'test_*.py' -v
+   git status --short --ignored
+   git add -- docs/INSTALL.md
+   git diff --cached --name-status
+   python3 bin/audit-repository.py --staged
+   git diff --cached --check
+   git diff --cached
+   ```
 
-SSH requires a key registered to your GitHub account. Check `ssh -T git@github.com`;
-the successful greeting normally exits with status 1 because GitHub has no
-interactive shell. If SSH is not configured, use GitHub's official
-[SSH setup guide](https://docs.github.com/en/authentication/connecting-to-github-with-ssh).
-Alternatively use HTTPS with a supported credential manager or GitHub CLI
-authentication. Never put a token in a remote URL, script, command argument,
-issue, or this repository.
+3. Review the staged content locally. If the audit fails, unstage the
+   affected file with `git restore --staged -- PATH`. Keep the private file
+   local. Never force-add ignored files. If you find a secret already in
+   history, stop and follow [security guidance](SECURITY.md#publishing-checklist).
+4. After the audit and review pass, commit and verify the intended destination
+   and visibility before publishing. Do not put authentication credentials in
+   a remote URL. Use [SSH](https://docs.github.com/en/authentication/connecting-to-github-with-ssh)
+   or HTTPS with a supported credential manager.
 
-After pushing, check the repository page and its **Actions** tab. The workflow
-checks source and compiles helpers on Ubuntu runners without commercial media,
-secrets, activation, or uploaded artifacts. CI passing does not mean SOLIDWORKS
-works on those distributions. GitHub documents pushes
-[here](https://docs.github.com/en/get-started/using-git/pushing-commits-to-a-remote-repository).
+   ```bash
+   git commit -m "Clarify the installation guide"
+   git show --stat --oneline HEAD
+   git status --short --branch
+   python3 bin/audit-repository.py --staged
+   git push -u origin clarify-installation
+   ```
 
-## Source import when no local Git repository exists
+5. Open a pull request against `VV-cephei/solidworks-wine:main` with the
+   problem, change, tests actually run and remaining limitations. Review CI.
+   A sanitized [compatibility report](https://github.com/VV-cephei/solidworks-wine/issues/new?template=compatibility.md)
+   also helps without a code change.
 
-Run only from a reviewed source copy, after reading [SECURITY.md](SECURITY.md):
+## Maintain a separate public mirror
 
-```bash
-git init -b main
-git add .gitignore .gitattributes AGENTS.md README.md LICENSE.md CONTRIBUTING.md \
-  config.example.sh reproducibility.json assets bin docs lib licenses native patches tests .github
-python3 bin/audit-repository.py --staged
-git diff --cached --stat
-git diff --cached --check
-# Review the staged source, then:
-git commit -m "Preserve SOLIDWORKS Wine compatibility toolkit and reproduction guide"
-```
+Prefer a fork to retain history and attribution. If creating an independent
+mirror from an audited Git checkout, create an empty repository with your
+chosen visibility and add it as a separate remote. Confirm that the entire
+history is safe to publish. An audit of the current index cannot sanitize
+older commits. Never replace an existing remote or force-push over other work.
 
-Never add `-f` or disable the audit to include a prefix/runtime. If Git asks for
-an identity, configure your own name and, if preferred, the GitHub-provided
-private/noreply email from your account settings, scoped to this repository.
-Do not use another contributor's identity.
+For a **reviewed source archive with no Git history**, initialize a repository
+in its own clean directory. Include only the maintained root files,
+`.github/`, `assets/`, `bin/`, `docs/`, `lib/`, `licenses/`, `native/`,
+`patches/` and `tests/`. Review the staged file list, run the same audit
+and inspect the diff before the first commit. A Git clone is preferable to
+re-importing a ZIP because it retains history and executable modes.
 
-## Make the repository easy to find and contribute to
+When maintaining a public project, keep the exact service pack and experimental
+status visible. Preserve the [MIT, LGPL and OFL notices](../LICENSE.md). Keep
+CI read-only and free of license secrets. Do not execute contributor code with
+privileged pull-request credentials.
 
-- Add topics such as `linux`, `wine`, `solidworks`, `cad`, and `compatibility`.
-- Enable Issues; the included issue template asks for sanitized evidence.
-- Keep README's experimental status prominent. Do not label untested distros
-  supported merely because source checks pass.
-- Accept documentation fixes, translations, reproducibility reports, and tests.
-  No AI service or paid development tool is required to contribute.
-- Preserve the MIT/LGPL/OFL boundaries and all notices. Do not distribute
-  SOLIDWORKS binaries, proprietary fonts/icons, license data, or activation.
-- Review Actions runs and require passing source checks for pull requests when
-  practical. Keep workflows without license secrets and without privileged
-  `pull_request_target` execution of contributor code.
+## Offline source backup
 
-## Save subsequent improvements
-
-```bash
-git switch -c improve-description
-# Make and review your changes.
-./tests/static-check.sh
-python3 -m unittest discover -s tests -p 'test_*.py' -v
-git add README.md docs bin lib native patches tests  # Stage only your intended changes
-python3 bin/audit-repository.py --staged
-git diff --cached --check
-git diff --cached --stat
-git commit -m "Describe the specific improvement"
-git push -u origin improve-description
-```
-
-Open a pull request. Keep environment-specific overrides in ignored local
-config. Rebuilding source does not require deleting the installed prefix.
-For an offline source-history backup, after a clean audited commit:
+After reviewing your committed history, you can save and verify an offline
+bundle of the current branch. Choose a new filename for each backup.
 
 ```bash
 mkdir -p dist
-git bundle create dist/solidworks-wine-source.bundle --all
-git bundle verify dist/solidworks-wine-source.bundle
+bundle="dist/solidworks-wine-$(git rev-parse --short HEAD).bundle"
+git bundle create "$bundle" HEAD
+git bundle verify "$bundle"
 ```
 
-This bundle contains Git history, not ignored installed state. Do not create a
-bundle from history containing secrets and assume `.gitignore` sanitizes it.
+This includes history reachable from HEAD. Uncommitted edits, ignored files
+and unrelated branches are outside the bundle. Treat it as private until its
+history has been reviewed.

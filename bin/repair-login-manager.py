@@ -4,13 +4,15 @@ from datetime import datetime
 import json
 import os
 import re
+import subprocess
 from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'lib'))
 from solidworks_wine.credentials import read_serial, redact_run
-from solidworks_wine.msi import MSI, helper_output
+from solidworks_wine.media import LOGIN_PACKAGE
+from solidworks_wine.msi import MSI, helper_output, validate_product
 from solidworks_wine.supervisor import ensure_idle, lock_prefix, supervise
 
 
@@ -21,8 +23,11 @@ def main():
         ensure_idle(prefix)
         media = Path(os.environ['SOLIDWORKS_FULL_MEDIA_DIR'])
         msi = MSI(ROOT, media)
-        package = media / 'swloginmgr/SOLIDWORKS Login Manager.msi'
-        product = '{DFB580AD-E043-49A4-9380-F0D054E1C0FF}'
+        package = media / LOGIN_PACKAGE
+        target = json.loads((ROOT / 'reproducibility.json').read_text())['target']
+        validate_product(msi.plan()['product'], target)
+        msi.check_login_manager(package, target)
+        product = target['login_manager_product_code']
         state = helper_output(msi.command('verify', product)).stdout
         properties = 'REBOOT=ReallySuppress'
         if 'product\t5' in state:
@@ -49,4 +54,7 @@ def main():
 
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        raise SystemExit(f'Login Manager repair failed: {exc}') from None
